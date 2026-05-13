@@ -1,0 +1,143 @@
+package io.orama.marketdata.data.eodhd;
+
+import io.orama.marketdata.data.CorporateIdentityProvider;
+import io.orama.marketdata.data.UniverseProvider;
+import io.orama.marketdata.data.dto.CorporateIdentityDto;
+import io.orama.marketdata.data.dto.UniverseListingDto;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.util.UriBuilder;
+
+import java.net.URI;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static io.orama.marketdata.common.validation.ValidationPatterns.ISIN;
+import static io.orama.marketdata.common.validation.DomainChecks.notBlank;
+import static io.orama.marketdata.common.validation.DomainChecks.validRegex;
+
+@Slf4j
+@Component
+public class EodhdClient implements UniverseProvider, CorporateIdentityProvider {
+
+    private static final String SYMBOL_LIST_PATH = "/api/exchange-symbol-list/{exchange}";
+    private static final String ID_MAPPING_PATH = "/api/id-mapping";
+
+    private final RestClient restClient;
+    private final String token;
+
+    public EodhdClient(
+        RestClient.Builder builder,
+        @Value("${orama.providers.eodhd.base-url}") String baseUrl,
+        @Value("${orama.providers.eodhd.token:}") String token
+    ) {
+        this.restClient = builder
+            .baseUrl(notBlank(baseUrl, "baseUrl")).build();
+        this.token = token;
+    }
+
+    @Override
+    public Set<UniverseListingDto> fetchListings(String marketCode) {
+        return fetchListings(marketCode, false);
+    }
+
+    @Override
+    public Set<UniverseListingDto> fetchDelistedListings(String marketCode) {
+        return fetchListings(marketCode, true);
+    }
+
+    private Set<UniverseListingDto> fetchListings(String marketCode, boolean delisted) {
+        String validatedMarketCode = notBlank(marketCode, "marketCode");
+
+        log.debug(
+            "Fetching EODHD listings for market code {}",
+            validatedMarketCode
+        );
+
+        try {
+            List<EodhdListing> listings = restClient.get()
+                .uri(uriBuilder -> buildListingsUri(validatedMarketCode, delisted, uriBuilder))
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {
+                });
+
+            if (listings == null)
+                throw new EodhdClientException("EODHD returned no response for market code %s".formatted(validatedMarketCode));
+
+            log.debug(
+                "Fetched {} EODHD listings for market code {}",
+                listings.size(),
+                validatedMarketCode
+            );
+
+            if (listings.stream().anyMatch(Objects::isNull))
+                throw new EodhdClientException("EODHD returned a null listing for market code %s".formatted(marketCode));
+
+            return listings.stream()
+                .map(EodhdMapper::toUniverseListing)
+                .collect(Collectors.toSet());
+        } catch (RestClientException e) {
+            throw new EodhdClientException(
+                "Failed to fetch listings for market code %s".formatted(validatedMarketCode), e);
+        }
+
+    }
+
+    private URI buildListingsUri(String exchange, boolean delisted, UriBuilder uriBuilder) {
+        var builder = uriBuilder
+            .path(SYMBOL_LIST_PATH)
+            .queryParam("fmt", "json")
+            .queryParam("type", "stock");
+
+        if (delisted)
+            builder.queryParam("delisted", 1);
+
+        if (StringUtils.isNotBlank(token))
+            builder.queryParam("api_token", token);
+
+        return builder.build(exchange);
+    }
+
+    @Override
+    public Optional<CorporateIdentityDto> fetchCorporateIdentity(String isin) {
+        String validatedIsin = validRegex(isin, ISIN, "isin");
+
+        log.debug(
+            "fetching id mapping for {}",
+            validatedIsin
+        );
+
+        EodhdIdMapping corporateId = restClient.get()
+            .uri(uriBuilder -> buildIdMappingUri(isin, uriBuilder))
+            .retrieve()
+            .body(new ParameterizedTypeReference<>() {
+            });
+
+        if (corporateId == null)
+            throw new EodhdClientException("EODHD returned a null id mapping for " + isin);
+
+        log.debug("Fetched corporate id: {}", corporateId);
+
+        return EodhdMapper.toCorporateIdentity(corporateId);
+    }
+
+    private URI buildIdMappingUri(String isin, UriBuilder uriBuilder) {
+        var builder = uriBuilder
+            .path(ID_MAPPING_PATH)
+            .queryParam("filter[isin]", isin);
+
+        if (StringUtils.isNotBlank(token))
+            builder.queryParam("api_token", token);
+
+        return builder.build();
+    }
+
+}

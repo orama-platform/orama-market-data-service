@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: orama-marked-data-service
+  http:
+    clients:
+      connect-timeout: 10s
+      read-timeout: 60s
+  datasource:
+    hikari:
+      connection-timeout: 10000
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+    url: ${DB_URL}
+    password: ${DB_PASSWORD}
+    username: ${DB_USERNAME}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+
+orama:
+  universe:
+    enabled: ${UNIVERSE_ENABLED:true}
+    provider: ${UNIVERSE_DATA_PROVIDER:EODHD}
+    cron: '${UNIVERSE_CRON:0 */15 * * * *}'
+    refresh-interval: ${UNIVERSE_REFRESH_INTERVAL:P30D}
+    retry-delay: ${UNIVERSE_RETRY_DELAY:PT24H}
+    batch-size: ${UNIVERSE_BATCH_SIZE:1}
+    lease-duration: ${UNIVERSE_LEASE_DURATION:PT5M}
+    heartbeat-interval: ${UNIVERSE_HEARTBEAT_INTERVAL:PT30S}
+    max-fetch-duration: ${UNIVERSE_MAX_FETCH_DURATION:PT10M}
+    reconciliation-timeout-seconds: ${UNIVERSE_RECONCILIATION_TIMEOUT_SECONDS:120}
+  security-master:
+    parallel: ${SECURITY_MASTER_PARALLEL:3}
+    timeframe-in-years: 5
+    snapshot:
+      provider: YAHOO
+      cron: '${SECURITY_MASTER_SNAPSHOT_CRON:0 */5 * * * *}'
+      batch-size: ${SECURITY_MASTER_SNAPSHOT_BATCH_SIZE:20}
+      refresh-interval: ${SECURITY_MASTER_SNAPSHOT_REFRESH_INTERVAL:P7D}
+      retry-delay: ${SECURITY_MASTER_SNAPSHOT_RETRY_DELAY:PT15M}
+    statement:
+      provider: YAHOO
+      cron: '${SECURITY_MASTER_STATEMENT_CRON:-}'
+      batch-size: ${SECURITY_MASTER_STATEMENT_BATCH_SIZE:10}
+      refresh-interval: ${SECURITY_MASTER_STATEMENT_REFRESH_INTERVAL:P30D}
+      retry-delay: ${SECURITY_MASTER_STATEMENT_RETRY_DELAY:PT1H}
+  providers:
+    eodhd:
+      base-url: https://eodhd.com
+      token: ${EODHD_API_KEY}
