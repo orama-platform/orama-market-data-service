@@ -8,3 +8,9 @@ out/
 *.log
 .env
 hs_err_pid*
+
+# Local config files
+application-*.yml
+
+# local files
+DatabaseResetConfig.java
