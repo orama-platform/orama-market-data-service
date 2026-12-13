@@ -1,6 +1,6 @@
 package io.orama.marketdata.securitymaster.listing;
 
-import io.orama.marketdata.exchange.Exchange;
+import io.orama.marketdata.reference.Exchange;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;

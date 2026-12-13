@@ -1,8 +1,8 @@
 package io.orama.marketdata.dividend;
 
-import io.orama.marketdata.currency.Currency;
-import io.orama.marketdata.currency.CurrencyRepository;
-import io.orama.marketdata.data.dto.DividendDistribution;
+import io.orama.marketdata.provider.model.DividendDistribution;
+import io.orama.marketdata.reference.Currency;
+import io.orama.marketdata.reference.CurrencyRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;

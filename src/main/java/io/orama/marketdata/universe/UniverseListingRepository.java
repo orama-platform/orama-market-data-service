@@ -1,6 +1,6 @@
 package io.orama.marketdata.universe;
 
-import io.orama.marketdata.exchange.Exchange;
+import io.orama.marketdata.reference.Exchange;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

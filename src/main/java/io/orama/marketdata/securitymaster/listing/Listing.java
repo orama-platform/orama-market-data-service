@@ -1,8 +1,8 @@
 package io.orama.marketdata.securitymaster.listing;
 
 import io.orama.marketdata.common.persistence.Auditable;
-import io.orama.marketdata.currency.Currency;
-import io.orama.marketdata.exchange.Exchange;
+import io.orama.marketdata.reference.Currency;
+import io.orama.marketdata.reference.Exchange;
 import io.orama.marketdata.securitymaster.instrument.Instrument;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

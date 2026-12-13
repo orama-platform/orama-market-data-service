@@ -1,7 +1,7 @@
 package io.orama.marketdata.dividend;
 
 import io.orama.marketdata.common.persistence.Auditable;
-import io.orama.marketdata.currency.Currency;
+import io.orama.marketdata.reference.Currency;
 import io.orama.marketdata.securitymaster.instrument.Instrument;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

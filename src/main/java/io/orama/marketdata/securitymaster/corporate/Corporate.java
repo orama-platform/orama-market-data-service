@@ -1,8 +1,8 @@
 package io.orama.marketdata.securitymaster.corporate;
 
-import io.orama.marketdata.classification.Industry;
 import io.orama.marketdata.common.persistence.Auditable;
-import io.orama.marketdata.country.Country;
+import io.orama.marketdata.reference.Country;
+import io.orama.marketdata.reference.Industry;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
