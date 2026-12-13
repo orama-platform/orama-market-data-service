@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'io.orama'
-version = providers.gradleProperty('releaseVersion').getOrElse('0.0.1-SNAPSHOT')
+version = providers.gradleProperty('releaseVersion').getOrElse('0.1.0')
 description = 'Market data ingestion and normalization for Orama Platform'
 
 java {
