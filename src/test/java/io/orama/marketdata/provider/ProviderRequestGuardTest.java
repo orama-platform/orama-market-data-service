@@ -26,7 +26,7 @@ import static org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER
 import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
 
 @JdbcTest(properties = {
-    "spring.datasource.url=jdbc:tc:postgresql:18.3:///provider_cooldown",
+    "spring.datasource.url=jdbc:tc:postgresql:19.0:///provider_cooldown",
     "spring.datasource.username=",
     "spring.datasource.password="
 })

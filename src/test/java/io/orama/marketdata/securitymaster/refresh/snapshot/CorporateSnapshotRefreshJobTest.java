@@ -59,7 +59,7 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
 import static org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD;
 
 @SpringBootTest(webEnvironment = NONE, properties = {
-    "spring.datasource.url=jdbc:tc:postgresql:18.3:///snapshot_job",
+    "spring.datasource.url=jdbc:tc:postgresql:19.0:///snapshot_job",
     "spring.datasource.username=",
     "spring.datasource.password=",
     "orama.universe.enabled=false",

@@ -28,7 +28,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
 @SpringBootTest(webEnvironment = NONE, properties = {
-    "spring.datasource.url=jdbc:tc:postgresql:18.3:///universe_service",
+    "spring.datasource.url=jdbc:tc:postgresql:19.0:///universe_service",
     "spring.datasource.username=",
     "spring.datasource.password=",
     "orama.universe.enabled=false",
