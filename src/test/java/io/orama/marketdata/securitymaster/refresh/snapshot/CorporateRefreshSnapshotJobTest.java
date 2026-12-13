@@ -2,9 +2,11 @@ package io.orama.marketdata.securitymaster.refresh.snapshot;
 
 import io.orama.marketdata.data.dto.CorporateIdentityDto;
 import io.orama.marketdata.data.dto.CorporateSnapshot;
+import io.orama.marketdata.data.dto.DividendDistribution;
 import io.orama.marketdata.data.dto.UniverseListingDto;
 import io.orama.marketdata.data.eodhd.EodhdClient;
 import io.orama.marketdata.data.yahoo.YahooClient;
+import io.orama.marketdata.data.yahoo.YahooException;
 import io.orama.marketdata.data.yahoo.YahooMapper;
 import io.orama.marketdata.data.yahoo.dto.quote.YahooQuoteSummaryResponse;
 import io.orama.marketdata.exchange.Exchange;
@@ -42,7 +44,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
@@ -550,6 +555,124 @@ class CorporateRefreshSnapshotJobTest {
         assertThat(task).containsEntry("claim_version", 1L)
             .containsEntry("last_success_at", null)
             .containsEntry("lease_until", null);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void persistsValidDividendsAndIgnoresInvalidEntriesDuringSnapshotRefresh(
+        @Autowired CorporateRefreshSnapshotJob job,
+        @Autowired JdbcClient jdbc,
+        CapturedOutput output
+    ) {
+        enqueueTestIssuer(jdbc);
+        var asOf = EVALUATION_TIME.minus(Duration.ofDays(1));
+        when(yahoo.fetchSnapshot(eq("TEST"), any(Exchange.class))).thenReturn(snapshotAt(asOf, asOf, 1_000_000L));
+        var exDate = LocalDate.of(2025, 12, 15);
+        var pence = distribution(exDate, "27.869999", "GBX");
+        var pounds = distribution(exDate, "0.27869999", "GBP");
+        var usd = distribution(exDate.minusMonths(3), "0.125", "USD");
+        when(yahoo.fetchDividends(eq("TEST"), any(Exchange.class)))
+            .thenReturn(List.of(pence, pounds, usd))
+            .thenReturn(List.of(pence, usd))
+            .thenReturn(List.of(
+                distribution(exDate, "0.28", "GBP"),
+                distribution(exDate.minusMonths(3), "0.13", "USD"),
+                distribution(exDate.minusMonths(3), "0.14", "USD"),
+                distribution(exDate, "1", "ZZZ"),
+                distribution(exDate.plusDays(1), "0.00000000000001", "GBP")
+            ))
+            .thenThrow(new YahooException("Malformed chart response"));
+
+        job.refresh();
+        assertTaskCompleted(jdbc, 1);
+        var initial = jdbc.sql("select id, updated_at from dividend where currency = 'GBP'").query().singleRow();
+        assertThat(dividendRate(jdbc, "GBP")).isEqualByComparingTo("0.27869999");
+
+        makeSnapshotDue(jdbc);
+        job.refresh();
+        assertTaskCompleted(jdbc, 2);
+        assertThat(jdbc.sql("select id, updated_at from dividend where currency = 'GBP'").query().singleRow())
+            .isEqualTo(initial);
+
+        makeSnapshotDue(jdbc);
+        job.refresh();
+        assertTaskCompleted(jdbc, 3);
+        assertThat(dividendRate(jdbc, "GBP")).isEqualByComparingTo("0.28");
+        assertThat(dividendRate(jdbc, "USD")).isEqualByComparingTo("0.125");
+        assertThat(output.getAll()).contains("unsupported currency ZZZ", "Skipping conflicting dividends",
+            "amount exceeds stored precision");
+
+        makeSnapshotDue(jdbc);
+        job.refresh();
+        assertTaskCompleted(jdbc, 4);
+        assertThat(dividendRate(jdbc, "GBP")).isEqualByComparingTo("0.28");
+        assertThat(jdbc.sql("select count(*) from dividend").query(Long.class).single()).isEqualTo(2);
+        assertThat(output.getAll()).contains("Dividend history unavailable");
+    }
+
+    @Test
+    void rollsBackDividendsWhenSnapshotCompletionFails(
+        @Autowired CorporateRefreshSnapshotJob job,
+        @Autowired JdbcClient jdbc
+    ) {
+        enqueueTestIssuer(jdbc);
+        var asOf = EVALUATION_TIME.minus(Duration.ofDays(1));
+        when(yahoo.fetchSnapshot(eq("TEST"), any(Exchange.class))).thenReturn(snapshotAt(asOf, asOf, 1_000_000L));
+        when(yahoo.fetchDividends(eq("TEST"), any(Exchange.class)))
+            .thenReturn(List.of(distribution(LocalDate.of(2025, 12, 15), "0.25", "USD")));
+        jdbc.sql("alter table corporate_snapshot_task add check (last_success_at is null)").update();
+
+        job.refresh();
+
+        assertThat(jdbc.sql("select count(*) from dividend").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("select count(*) from quote").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("select lease_until is null from corporate_snapshot_task").query(Boolean.class).single())
+            .isTrue();
+    }
+
+    @Test
+    void supersededSnapshotClaimCannotPersistFetchedDividends(
+        @Autowired CorporateRefreshSnapshotJob job,
+        @Autowired CorporateSnapshotTaskRepository tasks,
+        @Autowired JdbcClient jdbc
+    ) throws Exception {
+        enqueueTestIssuer(jdbc);
+        var asOf = EVALUATION_TIME.minus(Duration.ofDays(1));
+        when(yahoo.fetchSnapshot(eq("TEST"), any(Exchange.class))).thenReturn(snapshotAt(asOf, asOf, 1_000_000L));
+        var started = new CountDownLatch(1);
+        var proceed = new CountDownLatch(1);
+        when(yahoo.fetchDividends(eq("TEST"), any(Exchange.class))).thenAnswer(_ -> {
+            started.countDown();
+            assertThat(proceed.await(10, SECONDS)).isTrue();
+            return List.of(distribution(LocalDate.of(2025, 12, 15), "0.25", "USD"));
+        });
+
+        try (var workers = Executors.newSingleThreadExecutor()) {
+            var worker = workers.submit(job::refresh);
+            try {
+                assertThat(started.await(10, SECONDS)).isTrue();
+                assertThat(tasks.claimNext(Duration.ofMinutes(5), Set.of())).isEmpty();
+                jdbc.sql("update corporate_snapshot_task set lease_until = statement_timestamp() - interval '1 second'")
+                    .update();
+                assertThat(tasks.claimNext(Duration.ofMinutes(5), Set.of())).isPresent();
+            } finally {
+                proceed.countDown();
+            }
+            worker.get(10, SECONDS);
+        }
+
+        assertThat(jdbc.sql("select count(*) from dividend").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("select lease_until > statement_timestamp() from corporate_snapshot_task")
+            .query(Boolean.class).single()).isTrue();
+    }
+
+    private static DividendDistribution distribution(LocalDate date, String amount, String currency) {
+        return new DividendDistribution(date, new BigDecimal(amount), currency);
+    }
+
+    private static BigDecimal dividendRate(JdbcClient jdbc, String currency) {
+        return jdbc.sql("select rate from dividend where currency = :currency").param("currency", currency)
+            .query(BigDecimal.class).single();
     }
 
     private void enqueueTestIssuer(JdbcClient jdbc) {

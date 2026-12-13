@@ -12,6 +12,14 @@ import static io.orama.marketdata.data.yahoo.YahooModule.modules;
 
 @UtilityClass
 public class YahooUtils {
+    static String currencyCode(String reportedUnit) {
+        return switch (reportedUnit) {
+            case "GBp" -> "GBX";
+            case "ZAc" -> "ZAC";
+            default -> reportedUnit;
+        };
+    }
+
     public static URI quoteSummaryUri(URI origin, String ticker, String crumb) {
         return UriComponentsBuilder
             .fromUri(origin.resolve("/"))

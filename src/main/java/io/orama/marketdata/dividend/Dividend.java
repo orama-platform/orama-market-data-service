@@ -52,7 +52,7 @@ public class Dividend extends Auditable {
     @Column(name = "ex_date", nullable = false, updatable = false)
     private LocalDate exDate;
 
-    @Column(name = "rate", nullable = false, updatable = false, precision = 19, scale = 4)
+    @Column(name = "rate", nullable = false, updatable = false, precision = 27, scale = 12)
     @Positive
     private BigDecimal rate;
 

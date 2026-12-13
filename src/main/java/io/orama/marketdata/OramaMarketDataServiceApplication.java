@@ -4,10 +4,10 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class OramaMarkedDataServiceApplication {
+public class OramaMarketDataServiceApplication {
 
     static void main(String[] args) {
-        SpringApplication.run(OramaMarkedDataServiceApplication.class, args);
+        SpringApplication.run(OramaMarketDataServiceApplication.class, args);
     }
 
 }

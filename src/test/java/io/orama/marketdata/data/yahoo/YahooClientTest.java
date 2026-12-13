@@ -14,6 +14,7 @@ import org.springframework.web.client.RestClient;
 
 import java.net.URI;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -51,6 +52,39 @@ class YahooClientTest {
           }
         }
         """;
+
+    @Test
+    void retrievesUnaggregatedDividendEventsWithExchangeLocalDatesAndReportedUnits() {
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var exchange = mock(Exchange.class);
+        var yahoo = yahooClient(builder.build(), exchange);
+        server.expect(requestTo(startsWith("https://query1.finance.yahoo.com/v8/finance/chart/TEST.L?")))
+            .andExpect(method(GET))
+            .andExpect(queryParam("range", "5y"))
+            .andExpect(queryParam("interval", "1d"))
+            .andExpect(queryParam("events", "div"))
+            .andRespond(withSuccess("""
+                {"chart":{"error":null,"result":[{
+                    "meta":{"symbol":"TEST.L","exchangeName":"LSE",
+                            "exchangeTimezoneName":"Europe/London","currency":"GBp"},
+                    "timestamp":[1786577400],
+                    "events":{"dividends":{
+                        "first":{"date":1786577400,"amount":27.869999},
+                        "second":{"date":1794470400,"amount":0.31,"currency":"USD"}
+                    }}
+                }]}}
+                """, APPLICATION_JSON));
+
+        var distributions = yahoo.fetchDividends("TEST", exchange);
+
+        assertThat(distributions).hasSize(2);
+        assertThat(distributions.getFirst().exDate()).isEqualTo(LocalDate.parse("2026-08-13"));
+        assertThat(distributions.getFirst().amountPerShare()).isEqualByComparingTo("27.869999");
+        assertThat(distributions.getFirst().currency()).isEqualTo("GBX");
+        assertThat(distributions.getLast().currency()).isEqualTo("USD");
+        server.verify();
+    }
 
     @Test
     void retriesUnauthorizedQuoteRequestWithFreshCookieAndCrumb() {

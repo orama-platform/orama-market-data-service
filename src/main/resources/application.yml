@@ -1,6 +1,6 @@
 spring:
   application:
-    name: orama-marked-data-service
+    name: orama-market-data-service
   http:
     clients:
       connect-timeout: 10s

@@ -7,10 +7,14 @@ import io.orama.marketdata.country.CountryRepository;
 import io.orama.marketdata.currency.Currency;
 import io.orama.marketdata.currency.CurrencyRepository;
 import io.orama.marketdata.data.CorporateIdentityProvider;
+import io.orama.marketdata.data.DividendProvider;
 import io.orama.marketdata.data.MarketDataProvider;
 import io.orama.marketdata.data.ProviderRequests;
 import io.orama.marketdata.data.dto.CorporateIdentityDto;
 import io.orama.marketdata.data.dto.CorporateSnapshot;
+import io.orama.marketdata.data.dto.DividendDistribution;
+import io.orama.marketdata.data.yahoo.YahooException;
+import io.orama.marketdata.dividend.DividendWriter;
 import io.orama.marketdata.exchange.Exchange;
 import io.orama.marketdata.exchange.ExchangeRepository;
 import io.orama.marketdata.quote.Quote;
@@ -31,6 +35,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestClientException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -41,6 +46,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -74,6 +80,8 @@ public class CorporateRefreshSnapshotJob {
     private final ExchangeRepository exchangeRepository;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
+    private final DividendProvider dividendProvider;
+    private final DividendWriter dividendWriter;
 
     private final AtomicBoolean running = new AtomicBoolean();
     private final Object claimLock = new Object();
@@ -194,6 +202,7 @@ public class CorporateRefreshSnapshotJob {
                 throw new IllegalStateException("Stale quote for %s: as of %s, oldest acceptable %s"
                     .formatted(ticker, quoteAsOf, oldestAcceptableQuote));
 
+            var dividends = fetchOptionalDividends(claim, exchange);
             heartbeat.finishFetch();
 
             var transactions = new TransactionTemplate(transactionManager);
@@ -235,12 +244,28 @@ public class CorporateRefreshSnapshotJob {
 
                 financialsTaskRepository.ensureTaskExists(instrument.getCorporate().getId());
 
+                if (!dividends.isEmpty() && listingRepository.lockDividendSource(listing.getId()).isPresent())
+                    dividendWriter.upsert(instrument.getId(), dividends);
+
                 taskRepository.complete(claim, props.snapshot().refreshInterval());
 
             });
 
         }
 
+    }
+
+    private List<DividendDistribution> fetchOptionalDividends(CorporateSnapshotClaim claim, Exchange exchange) {
+        if (!"YAHOO".equals(props.snapshot().provider()) || claim.quoteNotBefore() != null)
+            return List.of();
+
+        try {
+            return providerRequests.fetch(props.snapshot().provider(),
+                () -> dividendProvider.fetchDividends(claim.ticker(), exchange));
+        } catch (YahooException | RestClientException | ProviderRequests.CoolingDown failure) {
+            log.warn("Dividend history unavailable: task={}, ticker={}", claim.taskId(), claim.ticker(), failure);
+            return List.of();
+        }
     }
 
     private void scheduleRetryAfterFailure(CorporateSnapshotClaim claim, Duration delay) {

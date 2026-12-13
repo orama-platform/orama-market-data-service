@@ -99,11 +99,7 @@ public class YahooMapper {
         );
 
         var listing = new CorporateSnapshot.Listing(
-            switch (currency) {
-                case "GBp" -> "GBX";
-                case "ZAc" -> "ZAC";
-                default -> currency;
-            },
+            YahooUtils.currencyCode(currency),
             priceModule.exchangeName()
         );
 
