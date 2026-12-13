@@ -1,8 +1,8 @@
 package io.orama.marketdata.securitymaster.refresh.financials;
 
-import io.orama.marketdata.data.dto.FinancialStatement.IncomeSt;
 import io.orama.marketdata.financials.FinancialReport;
-import io.orama.marketdata.financials.income.IncomeStatement;
+import io.orama.marketdata.financials.IncomeStatement;
+import io.orama.marketdata.provider.model.FinancialStatement.IncomeSt;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

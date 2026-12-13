@@ -1,6 +1,6 @@
 package io.orama.marketdata.securitymaster.refresh.snapshot;
 
-import io.orama.marketdata.common.concurrent.LeaseHeartBeat;
+import io.orama.marketdata.common.task.LeaseHeartbeat;
 import io.orama.marketdata.securitymaster.refresh.SecurityMasterProperties;
 import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Component;
@@ -10,7 +10,7 @@ public class CorporateSnapshotLeaseHeartbeat {
 
     private final CorporateSnapshotTaskRepository taskRepository;
     private final SecurityMasterProperties props;
-    private final LeaseHeartBeat heartbeat;
+    private final LeaseHeartbeat heartbeat;
 
     public CorporateSnapshotLeaseHeartbeat(
         CorporateSnapshotTaskRepository taskRepository,
@@ -21,7 +21,7 @@ public class CorporateSnapshotLeaseHeartbeat {
 
         var settings = props.snapshot();
 
-        this.heartbeat = new LeaseHeartBeat(
+        this.heartbeat = new LeaseHeartbeat(
             props.parallel(),
             "corporate-snapshot-heartbeat-",
             settings.heartbeatInterval(),
@@ -29,7 +29,7 @@ public class CorporateSnapshotLeaseHeartbeat {
         );
     }
 
-    public LeaseHeartBeat.Handle start(CorporateSnapshotClaim claim) {
+    public LeaseHeartbeat.Handle start(CorporateSnapshotClaim claim) {
         return heartbeat.start(
             "corporate snapshot task " + claim.taskId(),
             () -> {

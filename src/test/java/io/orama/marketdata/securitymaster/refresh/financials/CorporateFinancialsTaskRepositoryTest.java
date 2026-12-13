@@ -30,7 +30,7 @@ import static org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER
 import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
 
 @JdbcTest(properties = {
-    "spring.datasource.url=jdbc:tc:postgresql:18.3:///financials_claims",
+    "spring.datasource.url=jdbc:tc:postgresql:19.0:///financials_claims",
     "spring.datasource.username=",
     "spring.datasource.password=",
     "spring.datasource.hikari.maximum-pool-size=2"

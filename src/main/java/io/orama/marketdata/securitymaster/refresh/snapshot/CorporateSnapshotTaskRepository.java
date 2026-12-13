@@ -213,7 +213,7 @@ public class CorporateSnapshotTaskRepository {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void invalidateAndEnsureTasks(Collection<SnapshotTaskKey> keys) {
+    public void invalidateAndEnsureTasks(Collection<CorporateSnapshotTaskKey> keys) {
         if (keys.isEmpty()) return;
 
         List<Object[]> taskKeys = keys.stream()

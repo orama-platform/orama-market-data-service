@@ -1,7 +1,7 @@
 package io.orama.marketdata.securitymaster.refresh.financials;
 
-import io.orama.marketdata.data.dto.FinancialStatement.BalanceSheetSt;
-import io.orama.marketdata.financials.balancesheet.BalanceSheet;
+import io.orama.marketdata.financials.BalanceSheet;
+import io.orama.marketdata.provider.model.FinancialStatement.BalanceSheetSt;
 import lombok.experimental.UtilityClass;
 
 import static io.orama.marketdata.common.persistence.EntityUtils.updateIfPresent;

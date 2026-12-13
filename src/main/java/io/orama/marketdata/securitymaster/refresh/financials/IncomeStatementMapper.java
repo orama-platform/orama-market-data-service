@@ -1,7 +1,7 @@
 package io.orama.marketdata.securitymaster.refresh.financials;
 
-import io.orama.marketdata.data.dto.FinancialStatement.IncomeSt;
-import io.orama.marketdata.financials.income.IncomeStatement;
+import io.orama.marketdata.financials.IncomeStatement;
+import io.orama.marketdata.provider.model.FinancialStatement.IncomeSt;
 import lombok.experimental.UtilityClass;
 
 import java.util.Objects;

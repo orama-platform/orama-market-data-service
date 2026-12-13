@@ -18,7 +18,7 @@ class CorporateFinancialsLeaseHeartbeatTest {
     void renewsWithTheFinancialsLeaseDurationBeforePersistence() {
         var snapshotSettings = jobSettings(Duration.ofMinutes(5));
         var financialsSettings = jobSettings(Duration.ofMinutes(10));
-        var properties = new SecurityMasterProperties(snapshotSettings, financialsSettings, 1, 5);
+        var properties = new SecurityMasterProperties(snapshotSettings, financialsSettings, 1, 5, Duration.ofDays(7));
         var repository = mock(CorporateFinancialsTaskRepository.class);
         var claim = new CorporateFinancialsClaim(1L, 2L, 1L);
         when(repository.renew(eq(claim), any(Duration.class))).thenReturn(true);

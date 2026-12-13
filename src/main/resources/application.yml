@@ -1,6 +1,6 @@
 spring:
   application:
-    name: orama-marked-data-service
+    name: orama-market-data-service
   http:
     clients:
       connect-timeout: 10s
@@ -24,7 +24,9 @@ management:
         enabled: true
       group:
         readiness:
-          include: readinessState,db
+          include:
+            - readinessState
+            - db
 
 orama:
   universe:
@@ -41,6 +43,7 @@ orama:
   security-master:
     parallel: ${SECURITY_MASTER_PARALLEL:3}
     timeframe-in-years: 5
+    snapshot-max-quote-age: ${SECURITY_MASTER_SNAPSHOT_MAX_QUOTE_AGE:P7D}
     snapshot:
       provider: YAHOO
       cron: '${SECURITY_MASTER_SNAPSHOT_CRON:0 */5 * * * *}'

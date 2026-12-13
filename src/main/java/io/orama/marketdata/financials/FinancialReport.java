@@ -1,8 +1,8 @@
 package io.orama.marketdata.financials;
 
+import io.orama.marketdata.common.FinancialPeriodType;
 import io.orama.marketdata.common.persistence.Auditable;
-import io.orama.marketdata.common.persistence.PeriodType;
-import io.orama.marketdata.currency.Currency;
+import io.orama.marketdata.reference.Currency;
 import io.orama.marketdata.securitymaster.corporate.Corporate;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -60,7 +60,7 @@ public class FinancialReport extends Auditable {
 
     @Enumerated(STRING)
     @Column(name = "period_type", nullable = false, updatable = false)
-    private PeriodType periodType;
+    private FinancialPeriodType periodType;
 
     protected FinancialReport() {
     }
@@ -69,7 +69,7 @@ public class FinancialReport extends Auditable {
         Corporate corporate,
         Currency currency,
         LocalDate reportDate,
-        PeriodType periodType,
+        FinancialPeriodType periodType,
         Integer fiscalYear
     ) {
         this.corporate = nonNull(corporate, "corporate");

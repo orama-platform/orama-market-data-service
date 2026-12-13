@@ -1,8 +1,8 @@
 package io.orama.marketdata.universe;
 
 import io.orama.marketdata.common.persistence.BaseEntity;
-import io.orama.marketdata.exchange.Exchange;
 import io.orama.marketdata.provider.Provider;
+import io.orama.marketdata.reference.Exchange;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.ForeignKey;

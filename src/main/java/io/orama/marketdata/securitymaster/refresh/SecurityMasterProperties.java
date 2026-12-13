@@ -16,7 +16,8 @@ public record SecurityMasterProperties(
     @NotNull @Valid JobProperties snapshot,
     @NotNull @Valid JobProperties statement,
     @DefaultValue("3") Integer parallel,
-    @DefaultValue("5") Integer timeframeInYears
+    @DefaultValue("5") Integer timeframeInYears,
+    @DefaultValue("P7D") Duration snapshotMaxQuoteAge
 ) {
 
     public SecurityMasterProperties {
@@ -24,6 +25,7 @@ public record SecurityMasterProperties(
         nonNull(statement, "statement");
         positive(parallel, "parallel");
         positive(timeframeInYears, "timeframeInYears");
+        positive(snapshotMaxQuoteAge, "snapshotMaxQuoteAge");
     }
 
     public record JobProperties(

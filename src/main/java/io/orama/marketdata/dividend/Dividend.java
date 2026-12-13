@@ -1,7 +1,7 @@
 package io.orama.marketdata.dividend;
 
 import io.orama.marketdata.common.persistence.Auditable;
-import io.orama.marketdata.currency.Currency;
+import io.orama.marketdata.reference.Currency;
 import io.orama.marketdata.securitymaster.instrument.Instrument;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -52,7 +52,7 @@ public class Dividend extends Auditable {
     @Column(name = "ex_date", nullable = false, updatable = false)
     private LocalDate exDate;
 
-    @Column(name = "rate", nullable = false, updatable = false, precision = 19, scale = 4)
+    @Column(name = "rate", nullable = false, updatable = false, precision = 27, scale = 12)
     @Positive
     private BigDecimal rate;
 

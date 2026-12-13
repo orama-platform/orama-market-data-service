@@ -759,7 +759,7 @@ create table dividend
 
     ex_date         date not null,
 
-    rate            numeric(19, 4) not null,
+    rate            numeric(27, 12) not null,
     payout_ratio    numeric(9, 6),
 
     created_at timestamptz not null default statement_timestamp(),
