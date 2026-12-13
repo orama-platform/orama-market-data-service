@@ -180,6 +180,8 @@ public class YahooMapper {
 
     public static List<FinancialStatement> toFinancials(String ticker, YahooTimeseriesResponse response) {
         var results = extractTimeseriesResults(ticker, response);
+        for (TimeseriesResult result : results)
+            validateTimeseriesSymbol(ticker, result);
 
         Map<PeriodKey, Accumulator> periods = new HashMap<>();
 
@@ -219,6 +221,15 @@ public class YahooMapper {
             throw new YahooException("Missing financial statements result for ticker " + ticker);
 
         return timeseries.result();
+    }
+
+    private static void validateTimeseriesSymbol(String ticker, TimeseriesResult result) {
+        var meta = result == null ? null : result.getMeta();
+        var symbols = meta == null ? null : meta.symbol();
+        if (symbols == null || symbols.size() != 1 || StringUtils.isBlank(symbols.getFirst())
+            || !symbols.getFirst().equals(ticker))
+            throw new YahooException("Unexpected Yahoo financial statement symbol: expected %s, received %s"
+                .formatted(ticker, symbols));
     }
 
     private static String requiredText(JsonNode node, String field) {

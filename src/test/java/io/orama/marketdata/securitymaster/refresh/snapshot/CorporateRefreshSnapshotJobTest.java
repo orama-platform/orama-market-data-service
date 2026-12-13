@@ -12,6 +12,7 @@ import io.orama.marketdata.quote.Quote;
 import io.orama.marketdata.quote.QuoteRepository;
 import io.orama.marketdata.universe.UniverseClaimRepository;
 import io.orama.marketdata.universe.UniverseSyncService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -30,6 +31,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -60,17 +62,28 @@ import static org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER
     "orama.providers.eodhd.token=",
     "orama.security-master.snapshot.cron=-",
     "orama.security-master.snapshot.batch-size=1",
+    "orama.security-master.snapshot-max-quote-age=P3D",
     "orama.security-master.statement.cron=-"
 })
 @DirtiesContext(classMode = AFTER_EACH_TEST_METHOD)
 @Isolated("Temporarily changes the JVM default time zone to verify UTC date assignment")
 class CorporateRefreshSnapshotJobTest {
 
+    private static final Instant EVALUATION_TIME = Instant.parse("2026-01-03T15:00:00Z");
+
+    @MockitoBean
+    private Clock clock;
+
     @MockitoBean
     private YahooClient yahoo;
 
     @MockitoBean
     private EodhdClient eodhd;
+
+    @BeforeEach
+    void setClock() {
+        when(clock.instant()).thenReturn(EVALUATION_TIME);
+    }
 
     @Test
     void skipsASuccessfulSnapshotUntilItsNextScheduledRefresh(
@@ -193,6 +206,41 @@ class CorporateRefreshSnapshotJobTest {
         assertThat(quotes.findFirstByListingIdAndAsOfTsBetweenOrderByAsOfTsDesc(
             listingId, marketTime.minusDays(1), marketTime.minusSeconds(1)
         )).isEmpty();
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void staleQuoteKeepsPriorSuccessAndSchedulesRetry(
+        @Autowired CorporateRefreshSnapshotJob job,
+        @Autowired JdbcClient jdbc,
+        CapturedOutput output
+    ) {
+        enqueueTestIssuer(jdbc);
+        var asOf = EVALUATION_TIME.minus(Duration.ofDays(3));
+        when(yahoo.fetchSnapshot(eq("TEST"), any(Exchange.class))).thenReturn(snapshotAt(asOf, asOf, 1_000_000L));
+
+        job.refresh();
+        assertTaskCompleted(jdbc, 1);
+        var original = readStoredSnapshot(jdbc);
+        var priorSuccess = jdbc.sql("select last_success_at from corporate_snapshot_task")
+            .query(OffsetDateTime.class).single();
+
+        when(clock.instant()).thenReturn(EVALUATION_TIME.plusSeconds(1));
+        makeSnapshotDue(jdbc);
+        job.refresh();
+
+        assertThat(output.getAll()).contains("Stale quote for TEST");
+        var task = jdbc.sql("""
+            select claim_version, lease_until, last_success_at = :priorSuccess as prior_success_preserved,
+                   next_run_at between last_attempted_at + interval '15 minutes'
+                                   and statement_timestamp() + interval '15 minutes 30 seconds' as retry_delay_applied
+            from corporate_snapshot_task
+            """).param("priorSuccess", priorSuccess).query().singleRow();
+        assertThat(task).containsEntry("claim_version", 2L)
+            .containsEntry("lease_until", null)
+            .containsEntry("prior_success_preserved", true)
+            .containsEntry("retry_delay_applied", true);
+        assertThat(readStoredSnapshot(jdbc)).isEqualTo(original);
     }
 
     @Test
@@ -378,6 +426,7 @@ class CorporateRefreshSnapshotJobTest {
             .query(OffsetDateTime.class).single().toInstant();
         var staleAsOf = observed.minusSeconds(1);
         var freshAsOf = observed.plusSeconds(1);
+        when(clock.instant()).thenReturn(freshAsOf);
         when(eodhd.fetchCorporateIdentity(replacement.isin()))
             .thenReturn(Optional.of(new CorporateIdentityDto(null, "0000000002")));
         when(yahoo.fetchSnapshot(eq("TEST"), any(Exchange.class))).thenReturn(

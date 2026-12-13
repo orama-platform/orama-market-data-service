@@ -182,7 +182,10 @@ class UniverseSyncServiceTest {
         assertThat(originals).extracting(listing -> listing.get("ticker")).containsExactly("MATCHED", "OMITTED");
         var invalidUpdate = new UniverseListingDto(matched.ticker(), "US0000000036", matched.exchange(), "ZZZ");
 
-        sync.reconcile(claimUsMarket(claims, jdbc), Set.of(invalidUpdate), Set.of());
+        var claim = claimUsMarket(claims, jdbc);
+        assertThatThrownBy(() -> sync.reconcile(claim, Set.of(invalidUpdate), Set.of(omitted)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("no usable active listings");
 
         assertThat(jdbc.sql(listingQuery).query().listOfRows()).isEqualTo(originals);
     }

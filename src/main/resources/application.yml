@@ -41,6 +41,7 @@ orama:
   security-master:
     parallel: ${SECURITY_MASTER_PARALLEL:3}
     timeframe-in-years: 5
+    snapshot-max-quote-age: ${SECURITY_MASTER_SNAPSHOT_MAX_QUOTE_AGE:P7D}
     snapshot:
       provider: YAHOO
       cron: '${SECURITY_MASTER_SNAPSHOT_CRON:0 */5 * * * *}'

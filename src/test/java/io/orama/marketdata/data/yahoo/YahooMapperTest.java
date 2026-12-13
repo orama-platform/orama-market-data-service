@@ -5,6 +5,8 @@ import io.orama.marketdata.data.dto.FinancialStatement;
 import io.orama.marketdata.data.yahoo.dto.timeseries.Timeseries;
 import io.orama.marketdata.data.yahoo.dto.timeseries.YahooTimeseriesResponse;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDate;
@@ -29,7 +31,9 @@ class YahooMapperTest {
             {"timeseries":{"result":[{}],"error":{"code":"Service Unavailable"}}}
             """, YahooTimeseriesResponse.class);
 
-        assertThatThrownBy(() -> YahooMapper.toFinancials("TEST", response)).isInstanceOf(YahooException.class);
+        assertThatThrownBy(() -> YahooMapper.toFinancials("TEST", response))
+            .isInstanceOf(YahooException.class)
+            .hasMessageContaining("Provider reported a financial statements error");
     }
 
     @Test
@@ -37,6 +41,59 @@ class YahooMapperTest {
         var response = new YahooTimeseriesResponse(new Timeseries(null, null));
 
         assertThatThrownBy(() -> YahooMapper.toFinancials("TEST", response)).isInstanceOf(YahooException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        {}                                          | null
+        {"meta": {}}                                | null
+        {"meta": {"symbol": []}}                    | []
+        {"meta": {"symbol": [""]}}                  | []
+        {"meta": {"symbol": [" "]}}                 | '[ ]'
+        {"meta": {"symbol": [null]}}                | [null]
+        {"meta": {"symbol": ["VOD"]}}               | [VOD]
+        {"meta": {"symbol": ["VOD.L", "OTHER.L"]}}  | [VOD.L, OTHER.L]
+        {"meta": {"symbol": ["VOD.L", "VOD.L"]}}    | [VOD.L, VOD.L]
+        """)
+    void rejectsUnverifiedTimeseriesSymbol(String result, String receivedSymbols) {
+        var response = JsonMapper.builder().build().readValue("""
+            {"timeseries":{"result":[%s],"error":null}}
+            """.formatted(result), YahooTimeseriesResponse.class);
+
+        assertThatThrownBy(() -> YahooMapper.toFinancials("VOD.L", response))
+            .isInstanceOf(YahooException.class)
+            .hasMessageContaining("expected VOD.L", "received " + receivedSymbols);
+    }
+
+    @Test
+    void rejectsEntireResponseWhenLaterTimeseriesHasWrongSymbol() {
+        var response = JsonMapper.builder().build().readValue("""
+            {
+              "timeseries": {
+                "result": [
+                  {
+                    "meta": { "symbol": ["TEST"], "type": ["annualTotalRevenue"] },
+                    "annualTotalRevenue": [
+                      { "asOfDate": "2025-12-31", "periodType": "12M", "currencyCode": "USD",
+                        "reportedValue": { "raw": 500000000 } }
+                    ]
+                  },
+                  {
+                    "meta": { "symbol": ["OTHER"], "type": ["annualNetIncome"] },
+                    "annualNetIncome": [
+                      { "asOfDate": "2025-12-31", "periodType": "12M", "currencyCode": "USD",
+                        "reportedValue": { "raw": 15000000 } }
+                    ]
+                  }
+                ],
+                "error": null
+              }
+            }
+            """, YahooTimeseriesResponse.class);
+
+        assertThatThrownBy(() -> YahooMapper.toFinancials("TEST", response))
+            .isInstanceOf(YahooException.class)
+            .hasMessageContaining("expected TEST", "received [OTHER]");
     }
 
     @Test
@@ -81,18 +138,21 @@ class YahooMapperTest {
               "timeseries": {
                 "result": [
                   {
+                    "meta": { "symbol": ["TEST"], "type": ["annualCapitalExpenditure"] },
                     "annualCapitalExpenditure": [
                       { "asOfDate": "2025-12-31", "periodType": "12M", "currencyCode": "USD",
                         "reportedValue": { "raw": -12000000 } }
                     ]
                   },
                   {
+                    "meta": { "symbol": ["TEST"], "type": ["annualCashDividendsPaid"] },
                     "annualCashDividendsPaid": [
                       { "asOfDate": "2025-12-31", "periodType": "12M", "currencyCode": "USD",
                         "reportedValue": { "raw": -2000000 } }
                     ]
                   },
                   {
+                    "meta": { "symbol": ["TEST"], "type": ["annualFreeCashFlow"] },
                     "annualFreeCashFlow": [
                       { "asOfDate": "2025-12-31", "periodType": "12M", "currencyCode": "USD",
                         "reportedValue": { "raw": -3500000 } }
@@ -121,18 +181,21 @@ class YahooMapperTest {
               "timeseries": {
                 "result": [
                   {
+                    "meta": { "symbol": ["TEST"], "type": ["annualInterestExpense"] },
                     "annualInterestExpense": [
                       { "asOfDate": "2025-12-31", "periodType": "12M", "currencyCode": "USD",
                         "reportedValue": { "raw": 0 } }
                     ]
                   },
                   {
+                    "meta": { "symbol": ["TEST"], "type": ["annualInterestIncome"] },
                     "annualInterestIncome": [
                       { "asOfDate": "2025-12-31", "periodType": "12M", "currencyCode": "USD",
                         "reportedValue": { "raw": null } }
                     ]
                   },
                   {
+                    "meta": { "symbol": ["TEST"], "type": ["annualNetIncome"] },
                     "annualNetIncome": [
                       { "asOfDate": "2025-12-31", "periodType": "12M", "currencyCode": "USD",
                         "reportedValue": { "fmt": "N/A" } }
@@ -161,12 +224,14 @@ class YahooMapperTest {
               "timeseries": {
                 "result": [
                   {
+                    "meta": { "symbol": ["TEST"], "type": ["annualTotalRevenue"] },
                     "annualTotalRevenue": [
                       { "asOfDate": "2025-12-31", "periodType": "12M", "currencyCode": "USD",
                         "reportedValue": { "raw": 500000000 } }
                     ]
                   },
                   {
+                    "meta": { "symbol": ["TEST"], "type": ["annualNetIncome"] },
                     "annualNetIncome": [
                       { "asOfDate": "2025-12-31", "periodType": "12M", "currencyCode": "EUR",
                         "reportedValue": { "raw": 15000000 } }
@@ -193,6 +258,7 @@ class YahooMapperTest {
               "timeseries": {
                 "result": [
                   {
+                    "meta": { "symbol": ["TEST"], "type": ["annualTotalRevenue"] },
                     "annualTotalRevenue": [
                       { "asOfDate": "2024-12-31", "periodType": "12M", "currencyCode": "USD",
                         "reportedValue": { "raw": 450000000 } },

@@ -81,7 +81,7 @@ public class YahooClient implements MarketDataProvider, FinancialStatementProvid
             session -> getFinancials(yahooTicker, session)
         );
 
-        return YahooMapper.toFinancials(ticker, financials);
+        return YahooMapper.toFinancials(yahooTicker, financials);
     }
 
     private YahooTimeseriesResponse getFinancials(String ticker, YahooSession session) {

@@ -175,21 +175,28 @@ public class UniverseSyncService {
 
         List<UniverseListing> inserts = new ArrayList<>();
         List<ListingUpdate> updates = new ArrayList<>();
+        boolean hasUsableListing = false;
 
         for (ResolvedListing listing : identified) {
             if (duplicates.contains(listing.key()))
                 continue;
 
-            resolveReferenceData(listing.dto, currencyByCode)
-                .ifPresent(reference -> {
-                    UniverseListing existing = existingByKey.get(listing.key());
+            var resolvedReference = resolveReferenceData(listing.dto, currencyByCode);
+            if (resolvedReference.isEmpty())
+                continue;
 
-                    if (existing == null)
-                        inserts.add(new UniverseListing(listing.ticker, reference.isin(), listing.exchange(), reference.currency()));
-                    else if (!Objects.equals(existing.getIsin(), reference.isin()) || !Objects.equals(existing.getCurrency().getCode(), reference.currency().getCode()))
-                        updates.add(new ListingUpdate(existing, reference));
-                });
+            hasUsableListing = true;
+            var reference = resolvedReference.get();
+            UniverseListing existing = existingByKey.get(listing.key());
+
+            if (existing == null)
+                inserts.add(new UniverseListing(listing.ticker, reference.isin(), listing.exchange(), reference.currency()));
+            else if (!Objects.equals(existing.getIsin(), reference.isin()) || !Objects.equals(existing.getCurrency().getCode(), reference.currency().getCode()))
+                updates.add(new ListingUpdate(existing, reference));
         }
+
+        if (!hasUsableListing)
+            throw new IllegalStateException("Universe response contains no usable active listings");
 
         return new ChangeSet(
             List.copyOf(inserts),

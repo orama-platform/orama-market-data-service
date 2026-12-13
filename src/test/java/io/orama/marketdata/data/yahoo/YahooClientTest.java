@@ -108,6 +108,39 @@ class YahooClientTest {
     }
 
     @Test
+    void mapsFinancialStatementsForMatchingExchangeQualifiedTicker() {
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var exchange = mock(Exchange.class);
+        var yahoo = yahooClient(builder.build(), exchange);
+
+        expectNewSession(server, "A1=test-session", "test-crumb");
+        server.expect(requestTo(startsWith(
+                "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/VOD.L?")))
+            .andExpect(method(GET))
+            .andExpect(queryParam("crumb", "test-crumb"))
+            .andExpect(header(HttpHeaders.COOKIE, "A1=test-session"))
+            .andRespond(withSuccess("""
+                {
+                  "timeseries": {
+                    "result": [{
+                      "meta": { "symbol": ["VOD.L"], "type": ["annualTotalRevenue"] },
+                      "annualTotalRevenue": [
+                        { "asOfDate": "2025-03-31", "periodType": "12M", "currencyCode": "GBP",
+                          "reportedValue": { "raw": 500000000 } }
+                      ]
+                    }],
+                    "error": null
+                  }
+                }
+                """, APPLICATION_JSON));
+
+        assertThat(yahoo.fetchStatements("VOD", exchange)).singleElement().satisfies(statement ->
+            assertThat(statement.income().totalRevenue()).isEqualByComparingTo("500000000"));
+        server.verify();
+    }
+
+    @Test
     void stopsAfterSecondUnauthorizedQuoteRequestAndSurfacesItsError() {
         var builder = RestClient.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
@@ -178,6 +211,11 @@ class YahooClientTest {
     }
 
     private static ResponseActions expectQuoteWithNewSession(MockRestServiceServer server, String cookie, String crumb) {
+        expectNewSession(server, cookie, crumb);
+        return expectQuote(server, cookie, crumb);
+    }
+
+    private static void expectNewSession(MockRestServiceServer server, String cookie, String crumb) {
         server.expect(requestTo("https://fc.yahoo.com"))
             .andExpect(method(GET))
             .andRespond(withSuccess().header(HttpHeaders.SET_COOKIE, cookie + "; Path=/; Secure; HttpOnly"));
@@ -185,7 +223,6 @@ class YahooClientTest {
             .andExpect(method(GET))
             .andExpect(header(HttpHeaders.COOKIE, cookie))
             .andRespond(withSuccess(crumb, TEXT_PLAIN));
-        return expectQuote(server, cookie, crumb);
     }
 
     private static ResponseActions expectQuote(MockRestServiceServer server, String cookie, String crumb) {

@@ -34,6 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -72,6 +73,7 @@ public class CorporateRefreshSnapshotJob {
     private final CorporateSnapshotLeaseHeartbeat leaseHeartbeat;
     private final ExchangeRepository exchangeRepository;
     private final PlatformTransactionManager transactionManager;
+    private final Clock clock;
 
     private final AtomicBoolean running = new AtomicBoolean();
     private final Object claimLock = new Object();
@@ -182,9 +184,15 @@ public class CorporateRefreshSnapshotJob {
 
             final CorporateSnapshot snapshot = providerRequests.fetch(props.snapshot().provider(),
                 () -> marketDataProvider.fetchSnapshot(ticker, exchange));
-            if (claim.quoteNotBefore() != null && snapshot.quote().asOf().isBefore(claim.quoteNotBefore()))
+            Instant quoteAsOf = snapshot.quote().asOf();
+            if (claim.quoteNotBefore() != null && quoteAsOf.isBefore(claim.quoteNotBefore()))
                 throw new IllegalStateException("Quote for reused ticker %s predates the observed listing identity %s"
                     .formatted(ticker, claim.quoteNotBefore()));
+
+            Instant oldestAcceptableQuote = clock.instant().minus(props.snapshotMaxQuoteAge());
+            if (quoteAsOf.isBefore(oldestAcceptableQuote))
+                throw new IllegalStateException("Stale quote for %s: as of %s, oldest acceptable %s"
+                    .formatted(ticker, quoteAsOf, oldestAcceptableQuote));
 
             heartbeat.finishFetch();
 
