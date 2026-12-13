@@ -46,7 +46,7 @@ public class EodhdMapper {
             .toList();
 
         if (values.size() > 1)
-            throw new IllegalArgumentException("Conflicting corporate identifiers: %s, found on %s".formatted(values, mappings));
+            throw new IllegalArgumentException("Conflicting corporate identifiers in EODHD response");
 
         return values.isEmpty() ? null : values.getFirst();
     }

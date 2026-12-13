@@ -10,7 +10,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriBuilder;
 
 import java.net.URI;
@@ -18,6 +17,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static io.orama.marketdata.common.validation.ValidationPatterns.ISIN;
@@ -62,33 +62,23 @@ public class EodhdClient implements UniverseProvider, CorporateIdentityProvider 
             validatedMarketCode
         );
 
-        try {
-            List<EodhdListing> listings = restClient.get()
-                .uri(uriBuilder -> buildListingsUri(validatedMarketCode, delisted, uriBuilder))
-                .retrieve()
-                .body(new ParameterizedTypeReference<>() {
-                });
+        List<EodhdListing> listings = fetch(
+            uriBuilder -> buildListingsUri(validatedMarketCode, delisted, uriBuilder),
+            new ParameterizedTypeReference<>() {},
+            "Failed to fetch %slistings for market code %s".formatted(delisted ? "delisted " : "", validatedMarketCode)
+        );
 
-            if (listings == null)
-                throw new EodhdClientException("EODHD returned no response for market code %s".formatted(validatedMarketCode));
+        if (listings == null)
+            throw new EodhdClientException("EODHD returned no response for market code %s".formatted(validatedMarketCode));
 
-            log.debug(
-                "Fetched {} EODHD listings for market code {}",
-                listings.size(),
-                validatedMarketCode
-            );
+        log.debug("Fetched {} EODHD listings for market code {}", listings.size(), validatedMarketCode);
 
-            if (listings.stream().anyMatch(Objects::isNull))
-                throw new EodhdClientException("EODHD returned a null listing for market code %s".formatted(marketCode));
+        if (listings.stream().anyMatch(Objects::isNull))
+            throw new EodhdClientException("EODHD returned a null listing for market code %s".formatted(validatedMarketCode));
 
-            return listings.stream()
-                .map(EodhdMapper::toUniverseListing)
-                .collect(Collectors.toSet());
-        } catch (RestClientException e) {
-            throw new EodhdClientException(
-                "Failed to fetch listings for market code %s".formatted(validatedMarketCode), e);
-        }
-
+        return listings.stream()
+            .map(EodhdMapper::toUniverseListing)
+            .collect(Collectors.toSet());
     }
 
     private URI buildListingsUri(String exchange, boolean delisted, UriBuilder uriBuilder) {
@@ -115,18 +105,28 @@ public class EodhdClient implements UniverseProvider, CorporateIdentityProvider 
             validatedIsin
         );
 
-        EodhdIdMapping corporateId = restClient.get()
-            .uri(uriBuilder -> buildIdMappingUri(isin, uriBuilder))
-            .retrieve()
-            .body(new ParameterizedTypeReference<>() {
-            });
+        EodhdIdMapping corporateId = fetch(
+            uriBuilder -> buildIdMappingUri(validatedIsin, uriBuilder),
+            new ParameterizedTypeReference<>() {},
+            "Failed to fetch corporate identity for ISIN " + validatedIsin
+        );
 
         if (corporateId == null)
-            throw new EodhdClientException("EODHD returned a null id mapping for " + isin);
-
-        log.debug("Fetched corporate id: {}", corporateId);
+            throw new EodhdClientException("EODHD returned a null id mapping for " + validatedIsin);
 
         return EodhdMapper.toCorporateIdentity(corporateId);
+    }
+
+    private <T> T fetch(
+        Function<UriBuilder, URI> uri,
+        ParameterizedTypeReference<T> responseType,
+        String failureContext
+    ) {
+        try {
+            return restClient.get().uri(uri).retrieve().body(responseType);
+        } catch (RuntimeException failure) {
+            throw EodhdClientException.forRequest(failureContext, failure);
+        }
     }
 
     private URI buildIdMappingUri(String isin, UriBuilder uriBuilder) {

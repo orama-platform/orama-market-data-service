@@ -3,11 +3,18 @@ package io.orama.marketdata.universe;
 import io.orama.marketdata.data.dto.UniverseListingDto;
 import io.orama.marketdata.data.eodhd.EodhdClient;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 
 import java.util.Map;
 import java.util.Set;
@@ -17,6 +24,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.NONE;
 import static org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
 @SpringBootTest(webEnvironment = NONE, properties = {
     "spring.datasource.url=jdbc:tc:postgresql:18.3:///universe_service",
@@ -29,6 +38,7 @@ import static org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER
     "orama.security-master.snapshot.cron=-",
     "orama.security-master.statement.cron=-"
 })
+@ExtendWith(OutputCaptureExtension.class)
 @DirtiesContext(classMode = AFTER_EACH_TEST_METHOD)
 class UniverseServiceTest {
 
@@ -70,6 +80,46 @@ class UniverseServiceTest {
         assertThat(task).containsEntry("lease_until", null)
             .containsEntry("last_success_at", null)
             .containsEntry("retry_delay_applied", true);
+    }
+
+    @Test
+    void rateLimitSchedulesRetryAndLogsOnlySafeDiagnostics(
+        @Autowired UniverseService universe,
+        @Autowired UniverseClaimRepository claims,
+        @Autowired UniverseProperties properties,
+        @Autowired JdbcClient jdbc,
+        CapturedOutput output
+    ) {
+        var claim = claims.claimNext(properties.provider(), properties.leaseDuration()).orElseThrow();
+        var token = "dummy-eodhd-ingestion-token";
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var client = new EodhdClient(builder, "https://eodhd.test", token);
+        server.expect(queryParam("api_token", token)).andRespond(request -> withStatus(HttpStatus.TOO_MANY_REQUESTS)
+            .header(HttpHeaders.RETRY_AFTER, "7200")
+            .body(request.getURI().toString())
+            .createResponse(request));
+        when(eodhd.fetchListings(claim.marketCode())).thenAnswer(invocation -> client.fetchListings(claim.marketCode()));
+
+        universe.process(claim);
+
+        server.verify();
+        assertThat(output.getAll())
+            .contains("Universe synchronization failed market=" + claim.marketCode(), "HTTP 429", "cooling down")
+            .doesNotContain(token, "api_token=");
+        assertThat(jdbc.sql("""
+            select task.lease_until, task.last_success_at,
+                   provider.cooldown_until between task.last_attempted_at + interval '2 hours'
+                                                and statement_timestamp() + interval '2 hours' as cooldown_applied,
+                   task.next_run_at between provider.cooldown_until
+                                        and provider.cooldown_until + interval '30 seconds' as retry_tracks_cooldown
+              from universe_discovery_task task cross join provider
+             where task.id = :taskId and provider.code = 'EODHD'
+            """).param("taskId", claim.taskId()).query().singleRow())
+            .containsEntry("lease_until", null)
+            .containsEntry("last_success_at", null)
+            .containsEntry("cooldown_applied", true)
+            .containsEntry("retry_tracks_cooldown", true);
     }
 
     @Test
